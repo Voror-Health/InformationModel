@@ -1,8 +1,7 @@
 package org.endeavourhealth.im.api.framework.exceptions;
 
-import org.endeavourhealth.coreui.framework.exceptions.MappedException;
 
-import javax.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response;
 
 public class NotFoundException extends MappedException {
     public NotFoundException() {

@@ -1,95 +1,177 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <modelVersion>4.0.0</modelVersion>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
 
-  <groupId>org.endeavourhealth.im</groupId>
-  <artifactId>informationmodel</artifactId>
-  <packaging>pom</packaging>
-  <version>1.25-SNAPSHOT</version>
+    <!--
+        The Endeavour InformationModel repository ported to Java 21 / Tomcat 11 (Jakarta EE) / Casdoor / MySQL 8.4.
+        The module folders use the original repository's names, so the port lines up with
+        Voror-Health/InformationModel when it is merged there:
 
-  <modules>
-    <module>models</module>
-    <module>common</module>
-    <module>client</module>
-    <module>api</module>
-    <module>TRUDImport</module>
-    <module>ConceptExport</module>
-    <module>IMv2Receiver</module>
-  </modules>
+          models         models-<ver>.jar           the IM wire models (JSON request/response classes)
+          client         client-<ver>.jar           IMClient, the HTTP client the transforms use to call the api
+          api            vhp-information-model.war  the IM API (original `api` + `common` modules)
+          TRUDImport     TRUDImport.jar             org.endeavourhealth.informationmodel.TRUDImport  (no config DB)
+          ConceptExport  ConceptExport.jar          org.endeavourhealth.im.ConceptExport              (app_id concept-export)
+          IMv2Receiver   IMv2Receiver.jar           org.endeavourhealth.im.imv2receiver.IM2Receiver   (app_id IMv2Receiver)
 
-  <properties>
-    <java.version>1.8</java.version>
-    <maven-aspectj-plugin.version>1.10</maven-aspectj-plugin.version>
-    <maven-compiler-plugin.version>3.1</maven-compiler-plugin.version>
-    <maven-dependency-plugin.version>3.1.1</maven-dependency-plugin.version>
-    <maven-deploy-plugin.version>2.4</maven-deploy-plugin.version>
-    <maven-release-plugin.version>2.5.3</maven-release-plugin.version>
-    <maven-surefire-plugin.version>2.12.4</maven-surefire-plugin.version>
-    <maven-sonar-plugin.version>3.5.0.1254</maven-sonar-plugin.version>
-    <frontend-maven-plugin.version>1.4</frontend-maven-plugin.version>
-    <node.version>v12.2.0</node.version>
+        `models` and `client` were JDK 8 Endeavour libraries; since 2026-11-26 they are built here as well (Java 21,
+        IMClient on java.net.http + Casdoor). The JDK 8 copies in ../endeavour/InformationModel stay, because the
+        JDK 8 transforms build compiles against them (see the README).
 
-    <sonar.projectKey>endeavourhealth-discovery_InformationModel</sonar.projectKey>
-    <sonar.organization>endeavourhealth-discovery</sonar.organization>
-    <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-    <sonar.login>8ddba9bbb23a08a7cff43ecc620be3738a152b65</sonar.login>
-    <sonar.typescript.node>frontend/node/node</sonar.typescript.node>
-    <sonar.coverage.exclusions>**/api/**/*, **/dal/**/*, **/models/**/*, **/IMClient.java</sonar.coverage.exclusions>
-    <sonar.junit.reportPaths>target/surefire-reports</sonar.junit.reportPaths>
-  </properties>
+        This parent holds the versions and plugin settings shared by all modules. Module-specific version management
+        stays in the module (Jersey/metrics in api, the AWS SDK pins in IMv2Receiver).
+    -->
+    <groupId>org.endeavourhealth.im</groupId>
+    <artifactId>vhp-information-model-parent</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
 
-  <dependencyManagement>
-    <dependencies>
-      <dependency>
-        <groupId>org.endeavourhealth</groupId>
-        <artifactId>discovery-versions</artifactId>
-        <version>1.0-SNAPSHOT</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
+    <modules>
+        <module>models</module>
+        <module>client</module>
+        <module>api</module>
+        <module>TRUDImport</module>
+        <module>ConceptExport</module>
+        <module>IMv2Receiver</module>
+    </modules>
 
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-deploy-plugin</artifactId>
-        <version>${maven-deploy-plugin.version}</version>
-        <configuration>
-          <skip>true</skip>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-release-plugin</artifactId>
-        <version>${maven-release-plugin.version}</version>
-        <configuration>
-          <autoVersionSubmodules>true</autoVersionSubmodules>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-dependency-plugin</artifactId>
-        <version>${maven-dependency-plugin.version}</version>
-      </plugin>
-    </plugins>
-  </build>
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-  <repositories>
-    <repository>
-      <snapshots />
-      <id>snapshots</id>
-      <name>libs-snapshot</name>
-      <url>https://maven.endeavourhealth.net/artifactory/libs-snapshot</url>
-    </repository>
-    <repository>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-      <id>central</id>
-      <name>libs-release</name>
-      <url>https://maven.endeavourhealth.net/artifactory/libs-release</url>
-    </repository>
-  </repositories>
+        <jackson2.version>2.18.1</jackson2.version>
+        <!-- MySQL Connector/J matching the 8.4 LTS server, used by all four modules (the Endeavour BOM pins
+             the old mysql:mysql-connector-java 8.0.19) -->
+        <mysql-connector-j.version>8.4.0</mysql-connector-j.version>
+        <junit4.version>4.13.2</junit4.version>
+        <junit5.version>5.11.4</junit5.version>
+
+        <!-- opt-in MySQL 8.4 integration tests (all modules): -Dim.test.mysql.url=jdbc:mysql://... (see README) -->
+        <im.test.mysql.url></im.test.mysql.url>
+        <im.test.mysql.username>root</im.test.mysql.username>
+        <im.test.mysql.password></im.test.mysql.password>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- the Endeavour BOM pins Jackson 2.9.8 -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson2.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.mysql</groupId>
+                <artifactId>mysql-connector-j</artifactId>
+                <version>${mysql-connector-j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>junit</groupId>
+                <artifactId>junit</artifactId>
+                <version>${junit4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit5.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.vintage</groupId>
+                <artifactId>junit-vintage-engine</artifactId>
+                <version>${junit5.version}</version>
+            </dependency>
+            <!-- the modules built here, at this build's version -->
+            <dependency>
+                <groupId>org.endeavourhealth.im</groupId>
+                <artifactId>models</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.endeavourhealth.im</groupId>
+                <artifactId>client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Endeavour library versions (../endeavour/discovery-versions). Imported LAST so the BOMs above
+                 (and the modules' own imports, which Maven processes before the parent's) win. -->
+            <dependency>
+                <groupId>org.endeavourhealth</groupId>
+                <artifactId>discovery-versions</artifactId>
+                <version>1.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.13.0</version>
+                    <configuration>
+                        <release>${java.version}</release>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.0</version>
+                    <configuration>
+                        <environmentVariables>
+                            <!-- keep tests away from any real config DB on the build machine
+                                 (ConfigManager defaults to PostgreSQL; ours is MySQL) -->
+                            <CONFIG_JDBC_CLASS>com.mysql.cj.jdbc.Driver</CONFIG_JDBC_CLASS>
+                            <CONFIG_JDBC_URL>jdbc:mysql://127.0.0.1:1/no-config-db-in-tests</CONFIG_JDBC_URL>
+                            <CONFIG_JDBC_USERNAME>none</CONFIG_JDBC_USERNAME>
+                            <CONFIG_JDBC_PASSWORD>none</CONFIG_JDBC_PASSWORD>
+                        </environmentVariables>
+                        <systemPropertyVariables>
+                            <im.test.mysql.url>${im.test.mysql.url}</im.test.mysql.url>
+                            <im.test.mysql.username>${im.test.mysql.username}</im.test.mysql.username>
+                            <im.test.mysql.password>${im.test.mysql.password}</im.test.mysql.password>
+                        </systemPropertyVariables>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-war-plugin</artifactId>
+                    <version>3.4.0</version>
+                </plugin>
+                <!-- the workflow deploys models + client (and this pom) with -DaltDeploymentRepository=id::url -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-deploy-plugin</artifactId>
+                    <version>3.1.3</version>
+                </plugin>
+                <!-- the tools' runnable fat jars (target/<Tool>.jar); each module sets finalName and mainClass -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-assembly-plugin</artifactId>
+                    <version>3.7.1</version>
+                    <configuration>
+                        <descriptorRefs>
+                            <descriptorRef>jar-with-dependencies</descriptorRef>
+                        </descriptorRefs>
+                        <appendAssemblyId>false</appendAssemblyId>
+                        <attach>false</attach>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>make-assembly</id>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>single</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>

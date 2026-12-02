@@ -22,7 +22,8 @@ JOIN concept p ON p.id = n.property
 JOIN concept v ON v.id = n.value;
 
 -- Get "Is A" relationship id
-SELECT @isa := dbid FROM concept WHERE id = 'SN_116680003';
+-- (MySQL 8.4: 'SELECT @isa := ...' is deprecated; SELECT ... INTO is the supported form)
+SELECT dbid INTO @isa FROM concept WHERE id = 'SN_116680003';
 
 -- Create new TCT table
 DROP TABLE IF EXISTS concept_tct_new;

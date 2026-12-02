@@ -1,29 +1,54 @@
 package org.endeavourhealth.im.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import org.endeavourhealth.common.cache.ObjectMapperPool;
-import org.endeavourhealth.common.config.ConfigManager;
-import org.endeavourhealth.common.security.keycloak.client.KeycloakClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.endeavourhealth.common.utility.MetricsHelper;
 import org.endeavourhealth.common.utility.MetricsTimer;
+import org.endeavourhealth.im.client.auth.CasdoorServiceTokenProvider;
+import org.endeavourhealth.im.client.auth.ServiceTokenProvider;
 import org.endeavourhealth.im.models.mapping.*;
-import org.glassfish.jersey.uri.UriComponent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.ws.rs.client.Client;
-import javax.ws.rs.client.ClientBuilder;
-import javax.ws.rs.client.Entity;
-import javax.ws.rs.client.WebTarget;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Client for the IM API's {@code /client/*} endpoints, used by the transforms.
+ *
+ * <p>Ported 2026-11-26 from the original (InformationModel {@code client} 1.25-SNAPSHOT). The public static methods,
+ * their arguments, results and exceptions are unchanged, and so are the paths and query parameters sent. What
+ * changed is underneath:</p>
+ * <ul>
+ *     <li>HTTP: {@code java.net.http.HttpClient} (one shared client) instead of a new javax JAX-RS (Jersey 2) client
+ *     per call, so it runs in javax and jakarta applications alike and leaks no connections.</li>
+ *     <li>Token: a Casdoor service user ({@link IMClientConfig}: the {@code information-model}/{@code api-internal}
+ *     row) instead of Keycloak; or the application's own token provider ({@link #setTokenProvider}). A 401 drops the
+ *     cached token and retries once.</li>
+ *     <li>Requests time out (default 60 s, {@code timeout-seconds}); the original waited for ever.</li>
+ * </ul>
+ */
 public class IMClient {
+    private static final Logger LOG = LoggerFactory.getLogger(IMClient.class);
+
+    /** Marker an application can check to prove this (not the JDK 8 Endeavour library copy) is the class loaded. */
+    private static final String VHP_PORT = "casdoor";
+
     private static final String base = "/client";
-    private static JsonNode kcConfig;
-    private static String imUrl;
-    private static KeycloakClient kcClient;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static volatile String imUrl;
+    private static volatile ServiceTokenProvider tokenProvider;
+    private static volatile Duration timeout = Duration.ofSeconds(IMClientConfig.DEFAULT_TIMEOUT_SECONDS);
+    private static volatile HttpClient httpClient;
 
     // V1 / Code
     public static String getConceptIdForSchemeCode(String scheme, String code) throws Exception {
@@ -32,14 +57,14 @@ public class IMClient {
             params.put("scheme", scheme);
             params.put("code", code);
 
-            Response response = get(getImUrl(), base + "/Concept/Id", params);
+            Reply response = get(getImUrl(), base + "/Concept/Id", params);
 
             if (response.getStatus() == 200) {
-                String result = response.readEntity(String.class);
+                String result = response.readString();
                 return result.isEmpty() ? null : result;
             }
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -54,14 +79,14 @@ public class IMClient {
             params.put("code", code);
             params.put("snomedOnly", ((Boolean)snomedOnly).toString());
 
-            Response response = get(getImUrl(), base + "/Concept/Core/Code", params);
+            Reply response = get(getImUrl(), base + "/Concept/Core/Code", params);
 
             if (response.getStatus() == 200) {
-                String result = response.readEntity(String.class);
+                String result = response.readString();
                 return result.isEmpty() ? null : result;
             }
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -77,14 +102,14 @@ public class IMClient {
             params.put("term", term);
             params.put("autoCreate", ((Boolean)autoCreate).toString());
 
-            Response response = get(getImUrl(), base + "/Term/Code", params);
+            Reply response = get(getImUrl(), base + "/Term/Code", params);
 
             if (response.getStatus() == 200) {
-                String result = response.readEntity(String.class);
+                String result = response.readString();
                 return result.isEmpty() ? null : result;
             }
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -101,12 +126,12 @@ public class IMClient {
             params.put("autoCreate", ((Boolean)autoCreate).toString());
             params.put("term", term);
 
-            Response response = get(getImUrl(), base + "/Concept", params);
+            Reply response = get(getImUrl(), base + "/Concept", params);
 
             if (response.getStatus() == 200)
                 return response.readEntity(Integer.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -116,12 +141,12 @@ public class IMClient {
             params.put("scheme", scheme);
             params.put("code", code);
 
-            Response response = get(getImUrl(), base + "/Concept/Core", params);
+            Reply response = get(getImUrl(), base + "/Concept/Core", params);
 
             if (response.getStatus() == 200)
                 return response.readEntity(Integer.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -130,12 +155,12 @@ public class IMClient {
             Map<String, String> params = new HashMap<>();
             params.put("dbid", conceptDbid.toString());
 
-            Response response = get(getImUrl(), base + "/Concept/Code", params);
+            Reply response = get(getImUrl(), base + "/Concept/Code", params);
 
             if (response.getStatus() == 200)
-                return response.readEntity(String.class);
+                return response.readString();
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -150,12 +175,12 @@ public class IMClient {
             params.put("term", term);
             params.put("autoCreate", ((Boolean)autoCreate).toString());
 
-            Response response = get(getImUrl(), base + "/Term", params);
+            Reply response = get(getImUrl(), base + "/Term", params);
 
             if (response.getStatus() == 200)
                 return response.readEntity(Integer.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -165,12 +190,12 @@ public class IMClient {
             params.put("type", type);
             params.put("term", term);
 
-            Response response = get(getImUrl(), base + "/Term/Core", params);
+            Reply response = get(getImUrl(), base + "/Term/Core", params);
 
             if (response.getStatus() == 200)
                 return response.readEntity(Integer.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -181,12 +206,12 @@ public class IMClient {
             MapRequest request = new MapRequest()
                 .setMapColumnRequest(mapColumnRequest);
 
-            Response response = post(getImUrl(), base + "/Mapping", request);
+            Reply response = post(getImUrl(), base + "/Mapping", request);
 
             if (response.getStatus() == 200)
                 return response.readEntity(MapResponse.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -195,12 +220,12 @@ public class IMClient {
             MapRequest request = new MapRequest()
                 .setMapColumnValueRequest(mapColumnValueRequest);
 
-            Response response = post(getImUrl(), base + "/Mapping", request);
+            Reply response = post(getImUrl(), base + "/Mapping", request);
 
             if (response.getStatus() == 200)
                 return response.readEntity(MapResponse.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
@@ -212,75 +237,171 @@ public class IMClient {
             params.put("scheme", scheme);
             params.put("valueset", vSet);
 
-            Response response = get(getImUrl(), base + "/ValueSet", params);
+            Reply response = get(getImUrl(), base + "/ValueSet", params);
 
             if (response.getStatus() == 200)
                 return response.readEntity(Boolean.class);
             else
-                throw new IOException(response.readEntity(String.class));
+                throw response.error();
         }
     }
 
-    // Private/common/helper methods
-    private static Response get(String url, String path, Map<String, String> params) throws IOException {
-        Client client = ClientBuilder.newClient();
-        WebTarget target = client.target(url).path(path);
+    // ===================== configuration (new in the port) =====================
 
+    /**
+     * Use this token provider instead of the one built from the {@code information-model}/{@code api-internal} row,
+     * e.g. an application's own Casdoor service token (its service user then needs {@code vhp_im_client}).
+     * {@code null} goes back to the config row.
+     */
+    public static void setTokenProvider(ServiceTokenProvider provider) {
+        tokenProvider = provider;
+    }
+
+    /** Use this IM API base URL instead of the {@code api} config row. {@code null} goes back to the config row. */
+    public static void setImUrl(String url) {
+        imUrl = url;
+    }
+
+    /** Request timeout when the token provider is set with {@link #setTokenProvider} (default 60 s). */
+    public static void setTimeout(Duration requestTimeout) {
+        timeout = requestTimeout == null ? Duration.ofSeconds(IMClientConfig.DEFAULT_TIMEOUT_SECONDS) : requestTimeout;
+    }
+
+    // Private/common/helper methods
+    private static Reply get(String url, String path, Map<String, String> params) throws Exception {
+        StringBuilder query = new StringBuilder();
         if (params != null && !params.isEmpty()) {
             for (Map.Entry<String, String> entry: params.entrySet()) {
                 if (entry.getValue() != null) {
-                    String encoded = UriComponent.encode(entry.getValue(), UriComponent.Type.QUERY_PARAM_SPACE_ENCODED);
-                    target = target.queryParam(entry.getKey(), encoded);
+                    query.append(query.length() == 0 ? '?' : '&')
+                        .append(encode(entry.getKey())).append('=').append(encode(entry.getValue()));
                 }
             }
         }
 
-        return target
-            .request()
-            .header("Authorization", "Bearer " + getKcClient().getToken().getToken())
-            .get();
+        URI uri = URI.create(join(url, path) + query);
+        return send(() -> HttpRequest.newBuilder(uri).GET());
     }
 
-    private static Response post(String url, String path, Object body) throws IOException {
-        Client client = ClientBuilder.newClient();
-        WebTarget target = client.target(url).path(path);
+    private static Reply post(String url, String path, Object body) throws Exception {
+        URI uri = URI.create(join(url, path));
+        String json = MAPPER.writeValueAsString(body);
+        return send(() -> HttpRequest.newBuilder(uri)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)));
+    }
 
-        return target
-            .request()
-            .header("Authorization", "Bearer " + getKcClient().getToken().getToken())
-            .post(Entity.entity(body, MediaType.APPLICATION_JSON));
+    private interface RequestFactory {
+        HttpRequest.Builder create();
+    }
+
+    private static Reply send(RequestFactory factory) throws Exception {
+        ServiceTokenProvider tokens = getTokenProvider();
+        Reply reply = sendOnce(factory, tokens);
+        if (reply.getStatus() == 401) {
+            // token revoked or expired early: get a new one and try once more
+            LOG.info("IM API returned 401 for {}; retrying with a new token", reply.uri);
+            tokens.invalidate();
+            reply = sendOnce(factory, tokens);
+        }
+        return reply;
+    }
+
+    private static Reply sendOnce(RequestFactory factory, ServiceTokenProvider tokens) throws Exception {
+        HttpRequest request = factory.create()
+            .timeout(timeout)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Authorization", "Bearer " + tokens.getAccessToken())
+            .build();
+        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return new Reply(request.uri(), response.statusCode(), response.body());
+    }
+
+    /** As Jersey's {@code target(url).path(path)}: exactly one slash between the two. */
+    private static String join(String url, String path) {
+        String u = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        return u + (path.startsWith("/") ? path : "/" + path);
+    }
+
+    /** Query parameter encoding as the original (Jersey QUERY_PARAM_SPACE_ENCODED): space as %20, '+' as %2B. */
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static String getImUrl() {
-        if (imUrl == null) {
-            imUrl = ConfigManager.getConfiguration("api");
-            if (imUrl == null)
-                throw new IllegalStateException("information-model/api configuration not found!");
-
+        String url = imUrl;
+        if (url == null) {
+            url = IMClientConfig.imUrlFromConfigManager();
+            imUrl = url;
         }
-
-        return imUrl;
+        return url;
     }
 
-    private static JsonNode getKcConfig() throws IOException {
-        if (kcConfig == null) {
-            kcConfig = ObjectMapperPool.getInstance().readTree(ConfigManager.getConfiguration("api-internal", "information-model"));
-            if (kcConfig == null)
-                throw new IllegalStateException("information-model/api-internal configuration not found!");
+    private static HttpClient getHttpClient() {
+        HttpClient client = httpClient;
+        if (client == null) {
+            synchronized (IMClient.class) {
+                if (httpClient == null) {
+                    httpClient = HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .followRedirects(HttpClient.Redirect.NORMAL)
+                        .build();
+                }
+                client = httpClient;
+            }
         }
-
-        return kcConfig;
+        return client;
     }
 
-    private static KeycloakClient getKcClient() throws IOException {
-        if (kcClient == null)
-            kcClient = new KeycloakClient(
-                getKcConfig().get("auth-server-url").asText(),
-                getKcConfig().get("realm").asText(),
-                getKcConfig().get("username").asText(),
-                getKcConfig().get("password").asText(),
-                "information-model");
+    private static ServiceTokenProvider getTokenProvider() throws Exception {
+        ServiceTokenProvider provider = tokenProvider;
+        if (provider == null) {
+            synchronized (IMClient.class) {
+                if (tokenProvider == null) {
+                    IMClientConfig config = IMClientConfig.fromConfigManager();
+                    LOG.info("IMClient authenticates with Casdoor: {}", config);
+                    timeout = config.timeout();
+                    tokenProvider = new CasdoorServiceTokenProvider(getHttpClient(), config.casdoorEndpoint(),
+                        config.clientId(), config.clientSecret(), config.username(), config.password(),
+                        config.timeout(), Clock.systemUTC());
+                }
+                provider = tokenProvider;
+            }
+        }
+        return provider;
+    }
 
-        return kcClient;
+    /** What the original read from a JAX-RS {@code Response}. */
+    private static final class Reply {
+        private final URI uri;
+        private final int status;
+        private final String body;
+
+        Reply(URI uri, int status, String body) {
+            this.uri = uri;
+            this.status = status;
+            this.body = body == null ? "" : body;
+        }
+
+        int getStatus() {
+            return status;
+        }
+
+        /** {@code readEntity(String.class)}: the body, "" when empty. */
+        String readString() {
+            return body;
+        }
+
+        /** {@code readEntity(X.class)}: null for an empty body (the API's 200 + empty body for "not found"). */
+        <T> T readEntity(Class<T> type) throws IOException {
+            if (body.isBlank())
+                return null;
+            return MAPPER.readValue(body, type);
+        }
+
+        /** {@code new IOException(response.readEntity(String.class))}, with the status when the body is empty. */
+        IOException error() {
+            return new IOException(body.isEmpty() ? "HTTP " + status + " from " + uri : body);
+        }
     }
 }

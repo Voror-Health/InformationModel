@@ -1,79 +1,237 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <parent>
-    <artifactId>informationmodel</artifactId>
-    <groupId>org.endeavourhealth.im</groupId>
-    <version>1.25-SNAPSHOT</version>
-  </parent>
-  <modelVersion>4.0.0</modelVersion>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
 
-  <artifactId>api</artifactId>
-  <packaging>war</packaging>
+    <!--
+        Port of the Endeavour Information Model API (InformationModel: modules `api` + `common`) to
+        Java 21 / Tomcat 11 (Jakarta EE) / Casdoor / MySQL 8.4.
 
-  <properties>
-    <sonar.projectKey>endeavourhealth-discovery_InformationModel::api</sonar.projectKey>
-    <sonar.exclusions>**/docs/**/*</sonar.exclusions>
-  </properties>
+        - src/main/java/org/endeavourhealth/im/{dal,logic,cache}: the original `common` module (DAL + mapping logic)
+        - src/main/java/org/endeavourhealth/im/api: the original `api` module (endpoints), moved to jakarta.*
+        - src/main/java/org/endeavourhealth/im/api/framework: jakarta replacements for the common/api pieces
+          the original used (StartupConfig, ContextShutdownHook, MappedException, AbstractEndpoint, CORSFilter,
+          the cache/config endpoints) plus PathRoleFilter (per-servlet roles, see web.xml)
+        - the wire models come from the `models` module of this build (../models; the original module, unchanged)
 
-  <dependencies>
-    <dependency>
-      <groupId>org.endeavourhealth.im</groupId>
-      <artifactId>common</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.endeavourhealth.common</groupId>
-      <artifactId>api</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.endeavourhealth.common</groupId>
-      <artifactId>utility</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>javax.ws.rs</groupId>
-      <artifactId>javax.ws.rs-api</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.fasterxml.jackson.jaxrs</groupId>
-      <artifactId>jackson-jaxrs-base</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.fasterxml.jackson.jaxrs</groupId>
-      <artifactId>jackson-jaxrs-json-provider</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>javax.servlet</groupId>
-      <artifactId>servlet-api</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.glassfish.jersey.containers</groupId>
-      <artifactId>jersey-container-servlet</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.keycloak</groupId>
-      <artifactId>keycloak-core</artifactId>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.keycloak</groupId>
-      <artifactId>keycloak-common</artifactId>
-      <scope>provided</scope>
-    </dependency>
+        Authentication is done by the CasdoorAuthenticatorValve installed in Tomcat (META-INF/context.xml).
+    -->
+    <parent>
+        <groupId>org.endeavourhealth.im</groupId>
+        <artifactId>vhp-information-model-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
 
-  </dependencies>
+    <!-- artifactId (and finalName) kept, so the WAR is still vhp-information-model.war -->
+    <artifactId>vhp-information-model</artifactId>
+    <packaging>war</packaging>
 
-  <build>
-    <finalName>api</finalName>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>${maven-compiler-plugin.version}</version>
-        <configuration>
-          <source>${java.version}</source>
-          <target>${java.version}</target>
-        </configuration>
-      </plugin>
-    </plugins>
-  </build>
+    <!-- java.version, Jackson (jackson-bom), JUnit 4, discovery-versions and the plugin settings come from ../pom.xml -->
+    <properties>
+        <jersey3.version>3.1.10</jersey3.version>
+        <metrics4.version>4.2.28</metrics4.version>
+        <tomcat11.version>11.0.2</tomcat11.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Jersey 2 and 3 share package names: force every Jersey artifact onto 3.x (the Endeavour BOM pins 2.25.1) -->
+            <dependency>
+                <groupId>org.glassfish.jersey</groupId>
+                <artifactId>jersey-bom</artifactId>
+                <version>${jersey3.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.glassfish.jersey.core</groupId>
+                <artifactId>jersey-client</artifactId>
+                <version>${jersey3.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.glassfish.jersey.containers</groupId>
+                <artifactId>jersey-container-servlet-core</artifactId>
+                <version>${jersey3.version}</version>
+            </dependency>
+            <!-- MetricsHelper (utility) uses Dropwizard metrics; keep them all on one 4.2.x version -->
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-core</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-jvm</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-graphite</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-healthchecks</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-json</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-servlets</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.dropwizard.metrics</groupId>
+                <artifactId>metrics-annotation</artifactId>
+                <version>${metrics4.version}</version>
+            </dependency>
+            <!-- Jackson (jackson-bom 2.18.1, which Jersey 3 needs; the Endeavour BOM pins 2.9.8) and
+                 discovery-versions are imported by the parent, after the entries here. Don't import
+                 discovery-versions here: Maven processes this module's imports before the parent's, so it
+                 would then win over jackson-bom. -->
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- ================================================================== -->
+        <!-- Endeavour libraries, unchanged. The original `common` module also  -->
+        <!-- pulled in common/api (javax, Keycloak, Jersey 2) - not any more.   -->
+        <!-- ================================================================== -->
+        <!-- ../models (version from the parent; was the Endeavour library models 1.25-SNAPSHOT until 2026-11-26) -->
+        <dependency>
+            <groupId>org.endeavourhealth.im</groupId>
+            <artifactId>models</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.endeavourhealth.configmanager</groupId>
+            <artifactId>configmanager</artifactId>
+            <exclusions>
+                <exclusion><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></exclusion>
+                <exclusion><groupId>javax.servlet</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.endeavourhealth.common</groupId>
+            <artifactId>utility</artifactId>
+            <exclusions>
+                <exclusion><groupId>javax.servlet</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.jersey.core</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.jersey.containers</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.jersey.media</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.hk2</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.glassfish.hk2.external</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.endeavourhealth.common</groupId>
+            <artifactId>cache</artifactId>
+        </dependency>
+
+        <!-- DAL: connection pool + MySQL driver (the IM database is MySQL) -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+        </dependency>
+        <!-- Connector/J 8.4 (version from the parent), as in the tools. Until 2026-11-26 this was
+             mysql:mysql-connector-java 8.0.19 from the Endeavour BOM -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
+
+        <!-- ================================================================== -->
+        <!-- Jakarta EE web tier (Tomcat 11 provides servlet/annotations)       -->
+        <!-- ================================================================== -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>6.1.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+            <version>2.1.1</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.ws.rs</groupId>
+            <artifactId>jakarta.ws.rs-api</artifactId>
+            <version>3.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.core</groupId>
+            <artifactId>jersey-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.containers</groupId>
+            <artifactId>jersey-container-servlet</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.inject</groupId>
+            <artifactId>jersey-hk2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.media</groupId>
+            <artifactId>jersey-media-json-jackson</artifactId>
+        </dependency>
+
+        <!-- Tests -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit5.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the original MappingLogicTest is JUnit 4; run it unchanged on the JUnit Platform -->
+        <dependency>
+            <groupId>org.junit.vintage</groupId>
+            <artifactId>junit-vintage-engine</artifactId>
+            <version>${junit5.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- IMClient (../client) against this webapp: IMClientTomcat11Test, IMClientMySql84IntegrationTest -->
+        <dependency>
+            <groupId>org.endeavourhealth.im</groupId>
+            <artifactId>client</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- deploys the real web.xml/context.xml on Tomcat 11 in Tomcat11SmokeTest -->
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+            <version>${tomcat11.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>vhp-information-model</finalName>
+        <plugins>
+            <!-- versions and configuration (release 21, surefire environment and im.test.mysql.* properties)
+                 are in the parent's pluginManagement -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>

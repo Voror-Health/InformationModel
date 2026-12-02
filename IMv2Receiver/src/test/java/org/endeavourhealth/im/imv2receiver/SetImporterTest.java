@@ -1,37 +1,33 @@
 package org.endeavourhealth.im.imv2receiver;
-import com.amazonaws.auth.AWSStaticCredentialsProvider;
-import com.amazonaws.auth.AnonymousAWSCredentials;
-import com.amazonaws.client.builder.AwsClientBuilder;
+
 import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.AmazonS3ClientBuilder;
-import io.findify.s3mock.S3Mock;
 
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * The original test, with io.findify:s3mock (port 8001) replaced by {@link S3Stub} on a free port.
+ * The two original test methods are unchanged; downloadFile is new.
+ */
 public class SetImporterTest {
 
     private SetImporter setImporter;
     private AmazonS3 s3;
-    private S3Mock api;
+    private S3Stub api;
 
 
     @Before
-    public void setup() {
+    public void setup() throws Exception {
 
         this.setImporter = new SetImporter();
 
-        /*
-        S3Mock.create(8001, "/tmp/s3");
-        */
-
-        api = new S3Mock.Builder().withPort(8001).withInMemoryBackend().build();
-        api.start();
+        api = new S3Stub();
 
         /* AWS S3 client setup.
          *  withPathStyleAccessEnabled(true) trick is required to overcome S3 default
@@ -39,13 +35,7 @@ public class SetImporterTest {
          *  resulting in attempts to connect to addresses like "bucketname.localhost"
          *  which requires specific DNS setup.
          */
-        AwsClientBuilder.EndpointConfiguration endpoint = new AwsClientBuilder.EndpointConfiguration("http://localhost:8001", "eu-west-2");
-        s3 = AmazonS3ClientBuilder
-                .standard()
-                .withPathStyleAccessEnabled(true)
-                .withEndpointConfiguration(endpoint)
-                .withCredentials(new AWSStaticCredentialsProvider(new AnonymousAWSCredentials()))
-                .build();
+        s3 = api.client();
 
         s3.createBucket("testbucket");
         s3.putObject("testbucket", "2022.02.25.11:45:00_valueset.tsv", "http://endhealth.info/im#VSET_371\tConcept set - Referral\t12573\n" +
@@ -68,9 +58,16 @@ public class SetImporterTest {
         Assert.assertEquals(filename,actual);
     }
 
+    @Test
+    public void downloadFile() throws Exception {
+        byte[] body = setImporter.DownloadFile("testbucket", s3, "2022.02.25.11:45:00_valueset.tsv").readAllBytes();
+        Assert.assertTrue(new String(body, StandardCharsets.UTF_8).startsWith("http://endhealth.info/im#VSET_371\t"));
+    }
+
     @After
     public void closeDown() {
-        api.shutdown(); // kills the underlying actor system. Use api.stop() to just unbind the port.
+        s3.shutdown();
+        api.close();
     }
 
 

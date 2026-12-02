@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<web-app xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-app_3_1.xsd"
-         version="3.1">
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         version="6.0">
+
+  <!--
+      Information Model API: Jakarta / Casdoor port of InformationModel/api/src/main/webapp/WEB-INF/web.xml.
+      Same four servlets, paths and providers as the original. Changes:
+        - Keycloak (login-config, keycloak.config.resolver, security-constraints) is replaced by the
+          CasdoorAuthenticatorValve (META-INF/context.xml) plus PathRoleFilter, which enforces the roles the
+          security-constraints used to (one filter per servlet, below)
+        - common/security CustomRolesAllowedFeature -> Jersey RolesAllowedDynamicFeature
+        - common/api classes -> jakarta copies in org.endeavourhealth.im.api.framework
+        - not carried over: swagger listing (io.swagger.jaxrs.listing, javax only, no annotated endpoints) and
+          the Keycloak/user-manager endpoints of common/api (see README)
+  -->
 
   <!-- ===== PUBLIC API SERVLET ===== -->
   <servlet>
@@ -10,15 +22,17 @@
     <servlet-class>org.glassfish.jersey.servlet.ServletContainer</servlet-class>
     <init-param>
       <param-name>jersey.config.server.provider.packages</param-name>
-      <param-value>org.endeavourhealth.coreui.endpoints_public,
-      org.endeavourhealth.im.api.publicendpoints</param-value>
+      <param-value>org.endeavourhealth.im.api.publicendpoints</param-value>
     </init-param>
     <init-param>
       <param-name>jersey.config.server.provider.classnames</param-name>
-      <param-value>org.glassfish.jersey.jackson.JacksonFeature,
-        org.endeavourhealth.ui.framework.exceptions.BaseExceptionMapper</param-value>
+      <!-- the original named org.endeavourhealth.ui.framework.exceptions.BaseExceptionMapper, which does not
+           exist (Jersey ignored it); the IM's own mapper is used, as on the other servlets -->
+      <param-value>
+        org.glassfish.jersey.jackson.JacksonFeature,
+        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper
+      </param-value>
     </init-param>
-
     <load-on-startup>1</load-on-startup>
   </servlet>
 
@@ -27,33 +41,26 @@
     <url-pattern>/public/*</url-pattern>
   </servlet-mapping>
 
-
   <!-- ===== APPLICATION API SERVLET ===== -->
   <servlet>
     <servlet-name>Information Model API</servlet-name>
     <servlet-class>org.glassfish.jersey.servlet.ServletContainer</servlet-class>
     <init-param>
       <param-name>jersey.config.server.provider.packages</param-name>
+      <!-- framework.endpoints = the jakarta copies of common/api's CacheEndpoint and ConfigEndpoint -->
       <param-value>
-        io.swagger.jaxrs.listing,
-        org.endeavourhealth.coreui.endpoints,
-        org.endeavourhealth.im.api.endpoints
+        org.endeavourhealth.im.api.endpoints,
+        org.endeavourhealth.im.api.framework.endpoints
       </param-value>
     </init-param>
     <init-param>
       <param-name>jersey.config.server.provider.classnames</param-name>
-      <param-value>org.glassfish.jersey.jackson.JacksonFeature,
-        org.glassfish.jersey.media.multipart.MultiPartFeature,
-        org.endeavourhealth.common.security.CustomRolesAllowedFeature,
-        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper,
+      <param-value>
+        org.glassfish.jersey.jackson.JacksonFeature,
+        org.glassfish.jersey.server.filter.RolesAllowedDynamicFeature,
+        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper
       </param-value>
     </init-param>
-
-    <init-param>
-      <param-name>listings</param-name>
-      <param-value>true</param-value>
-    </init-param>
-
     <load-on-startup>1</load-on-startup>
   </servlet>
 
@@ -61,20 +68,6 @@
     <servlet-name>Information Model API</servlet-name>
     <url-pattern>/api/*</url-pattern>
   </servlet-mapping>
-
-  <security-constraint>
-    <web-resource-collection>
-      <web-resource-name>api</web-resource-name>
-      <url-pattern>/api/*</url-pattern>
-    </web-resource-collection>
-    <auth-constraint>
-      <role-name>information-model:api</role-name>
-    </auth-constraint>
-  </security-constraint>
-
-  <security-role>
-    <role-name>information-model:api</role-name>
-  </security-role>
 
   <!-- ===== MANAGEMENT API SERVLET ===== -->
   <servlet>
@@ -85,12 +78,10 @@
       <param-value>
         org.endeavourhealth.im.api.protectedendpoints.ManagementEndpoint,
         org.glassfish.jersey.jackson.JacksonFeature,
-        org.glassfish.jersey.media.multipart.MultiPartFeature,
-        org.endeavourhealth.common.security.CustomRolesAllowedFeature,
-        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper,
+        org.glassfish.jersey.server.filter.RolesAllowedDynamicFeature,
+        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper
       </param-value>
     </init-param>
-
     <load-on-startup>1</load-on-startup>
   </servlet>
 
@@ -98,20 +89,6 @@
     <servlet-name>Information Model Management API</servlet-name>
     <url-pattern>/management/*</url-pattern>
   </servlet-mapping>
-
-  <security-constraint>
-    <web-resource-collection>
-      <web-resource-name>management</web-resource-name>
-      <url-pattern>/management/*</url-pattern>
-    </web-resource-collection>
-    <auth-constraint>
-      <role-name>information-model:management</role-name>
-    </auth-constraint>
-  </security-constraint>
-
-  <security-role>
-    <role-name>information-model:management</role-name>
-  </security-role>
 
   <!-- ===== CLIENT API SERVLET ===== -->
   <servlet>
@@ -122,12 +99,10 @@
       <param-value>
         org.endeavourhealth.im.api.protectedendpoints.ClientEndpoint,
         org.glassfish.jersey.jackson.JacksonFeature,
-        org.glassfish.jersey.media.multipart.MultiPartFeature,
-        org.endeavourhealth.common.security.CustomRolesAllowedFeature,
-        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper,
+        org.glassfish.jersey.server.filter.RolesAllowedDynamicFeature,
+        org.endeavourhealth.im.api.framework.exceptions.BaseExceptionMapper
       </param-value>
     </init-param>
-
     <load-on-startup>1</load-on-startup>
   </servlet>
 
@@ -136,47 +111,38 @@
     <url-pattern>/client/*</url-pattern>
   </servlet-mapping>
 
-  <security-constraint>
-    <web-resource-collection>
-      <web-resource-name>client</web-resource-name>
-      <url-pattern>/client/*</url-pattern>
-    </web-resource-collection>
-    <auth-constraint>
-      <role-name>information-model:client</role-name>
-    </auth-constraint>
-  </security-constraint>
-
-  <security-role>
-    <role-name>information-model:client</role-name>
-  </security-role>
-
   <!-- ===== STARTUP ===== -->
+  <!--
+      Application id used to look up config (ConfigManager and the Casdoor valve both read
+      SELECT ... FROM config WHERE app_id = 'information-model', falling back to 'global').
+      Rows used: database (IM MySQL DB), auth (Casdoor, read by the valve), cors (optional).
+  -->
   <context-param>
     <param-name>app_id</param-name>
     <param-value>information-model</param-value>
   </context-param>
 
   <listener>
-    <listener-class>
-      org.endeavourhealth.coreui.framework.StartupConfig
-    </listener-class>
+    <listener-class>org.endeavourhealth.im.api.framework.StartupConfig</listener-class>
   </listener>
 
-  <!-- ============================================ -->
-  <!-- JEE security settings - Keycloak integration -->
-  <!-- ============================================ -->
-
-  <!-- set the class to provide keycloak.json -->
+  <!-- ===== AUTHENTICATION (Casdoor) ===== -->
+  <!--
+      The CasdoorAuthenticatorValve requires a valid Casdoor token on these paths (401 otherwise); /public/* stays
+      open. The valve's own role check covers /api/ only, with required_roles; PathRoleFilter below applies the
+      per-servlet roles that the Keycloak security-constraints used to:
+        /api/*        information-model:api        -> vhp_im_api
+        /management/* information-model:management -> vhp_im_management
+        /client/*     information-model:client     -> vhp_im_client
+  -->
   <context-param>
-    <param-name>keycloak.config.resolver</param-name>
-    <param-value>org.endeavourhealth.common.security.keycloak.KeycloakConfigResolverImpl</param-value>
+    <param-name>protected_paths</param-name>
+    <param-value>/api/,/management/,/client/</param-value>
   </context-param>
-
-  <!-- use Keycloak authentication valve installed in the container -->
-  <login-config>
-    <auth-method>KEYCLOAK</auth-method>
-    <realm-name>Endeavour</realm-name>
-  </login-config>
+  <context-param>
+    <param-name>required_roles</param-name>
+    <param-value>vhp_im_api</param-value>
+  </context-param>
 
   <session-config>
     <session-timeout>60</session-timeout>
@@ -190,10 +156,61 @@
   <!-- ===== CORS FILTERING ===== -->
   <filter>
     <filter-name>CorsFilter</filter-name>
-    <filter-class>org.endeavourhealth.coreui.framework.CORSFilter</filter-class>
+    <filter-class>org.endeavourhealth.im.api.framework.CORSFilter</filter-class>
   </filter>
   <filter-mapping>
     <filter-name>CorsFilter</filter-name>
     <url-pattern>/*</url-pattern>
   </filter-mapping>
+
+  <!-- ===== ROLES (one filter per protected servlet; any one of the listed roles is enough) ===== -->
+  <filter>
+    <filter-name>ApiRoles</filter-name>
+    <filter-class>org.endeavourhealth.im.api.framework.PathRoleFilter</filter-class>
+    <init-param>
+      <param-name>roles</param-name>
+      <param-value>vhp_im_api</param-value>
+    </init-param>
+  </filter>
+  <filter-mapping>
+    <filter-name>ApiRoles</filter-name>
+    <url-pattern>/api/*</url-pattern>
+  </filter-mapping>
+
+  <filter>
+    <filter-name>ManagementRoles</filter-name>
+    <filter-class>org.endeavourhealth.im.api.framework.PathRoleFilter</filter-class>
+    <init-param>
+      <param-name>roles</param-name>
+      <param-value>vhp_im_management</param-value>
+    </init-param>
+  </filter>
+  <filter-mapping>
+    <filter-name>ManagementRoles</filter-name>
+    <url-pattern>/management/*</url-pattern>
+  </filter-mapping>
+
+  <filter>
+    <filter-name>ClientRoles</filter-name>
+    <filter-class>org.endeavourhealth.im.api.framework.PathRoleFilter</filter-class>
+    <init-param>
+      <param-name>roles</param-name>
+      <param-value>vhp_im_client</param-value>
+    </init-param>
+  </filter>
+  <filter-mapping>
+    <filter-name>ClientRoles</filter-name>
+    <url-pattern>/client/*</url-pattern>
+  </filter-mapping>
+
+  <!-- all roles in the system (role names as defined in Casdoor) -->
+  <security-role>
+    <role-name>vhp_im_api</role-name>
+  </security-role>
+  <security-role>
+    <role-name>vhp_im_management</role-name>
+  </security-role>
+  <security-role>
+    <role-name>vhp_im_client</role-name>
+  </security-role>
 </web-app>
