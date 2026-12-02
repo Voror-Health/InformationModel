@@ -8,8 +8,8 @@ there (see the last section).
 
 | Module | Builds | Main class / entry | Config (config DB) | README |
 |---|---|---|---|---|
-| `models` | `models/target/models-1.0-SNAPSHOT.jar` | library: the JSON request/response classes of the IM API | none | (sources unchanged; `WireFormatTest`) |
-| `client` | `client/target/client-1.0-SNAPSHOT.jar` | library: `org.endeavourhealth.im.client.IMClient` | `api` (caller's), `information-model`/`api-internal` | [client/README.md](client/README.md) |
+| `models` | `models/target/vhp-im-models-1.0-SNAPSHOT.jar` | library: the JSON request/response classes of the IM API | none | (sources unchanged; `WireFormatTest`) |
+| `client` | `client/target/vhp-im-client-1.0-SNAPSHOT.jar` | library: `org.endeavourhealth.im.client.IMClient` | `api` (caller's), `information-model`/`api-internal` | [client/README.md](client/README.md) |
 | `api` | `api/target/vhp-information-model.war` | Tomcat 11 webapp, context `/vhp-information-model` | app_id `information-model` | [api/README.md](api/README.md) |
 | `TRUDImport` | `TRUDImport/target/TRUDImport.jar` | `org.endeavourhealth.informationmodel.TRUDImport` | none (JDBC URL argument) | [TRUDImport/README.md](TRUDImport/README.md) |
 | `ConceptExport` | `ConceptExport/target/ConceptExport.jar` | `org.endeavourhealth.im.ConceptExport` | app_id `concept-export` | [ConceptExport/README.md](ConceptExport/README.md) |
@@ -100,9 +100,10 @@ classes replaced by `api/.../framework`, `CommonJDBCDAL.search` (COUNT instead o
 
 9. `models` and `client` are now modules of this build (2026-11-26): `models` unchanged, `IMClient` on java.net.http
    with a Casdoor service user, same public API (`javap` diff: three setters added). **vhp-queuereader runs this copy**
-   (2026-11-26): it depends on `org.endeavourhealth.im:client` / `models` 1.0-SNAPSHOT, which replace the 1.25 that
+   (2026-11-26): it depends on `org.endeavourhealth.im:vhp-im-client` / `vhp-im-models` 1.0-SNAPSHOT and excludes the 1.25 that
    transforms brings, and passes its own Casdoor token with `IMClient.setTokenProvider`. This repository's workflow
-   publishes `models`, `client` and the parent pom to its GitHub Packages on every push (`DEPLOY_MODULES`), which the
+   publishes these two (artifactIds `vhp-im-*` since 2026-12-02: the library's names belong to vhp-libraries on GitHub
+   Packages) and the parent pom to its GitHub Packages on every push (`DEPLOY_MODULES`), which the
    queue reader's workflow reads. The **JDK 8 copies in `..\endeavour\InformationModel` stay**: transforms is built
    with JDK 8 and compiles against them, and vhp-messaging-api / vhp-dds-ui still bundle them (unused there: they are
    javax and would not work in Tomcat 11). A change to the models' public API therefore has to be made in both copies.

@@ -53,7 +53,7 @@ it isn't running the JDK 8 library copy (as vhp-queuereader does with its overri
 
 - **vhp-queuereader** (since 2026-11-26): the transforms (`endeavour\Transforms`: 10 classes name `IMClient`, mostly
   through `IMHelper`; 27 use the models or the client) and the routines `CQC` and `SpecialRoutines` run this copy. The
-  queue reader declares `client` / `models` 1.0-SNAPSHOT, which replace the 1.25 that transforms brings, and passes its
+  queue reader declares `vhp-im-client` / `vhp-im-models` 1.0-SNAPSHOT, excludes the 1.25 that transforms brings, and passes its
   own Casdoor service token (`IMClient.setTokenProvider`), so it doesn't use the `api-internal` row. Transforms is still
   compiled (JDK 8) against the library copy in `endeavour\InformationModel\client`; the public API is the same, so
   that works. vhp-messaging-api and vhp-dds-ui still bundle the library copy (unused: javax, it would not work in Tomcat 11).

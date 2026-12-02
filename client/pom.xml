@@ -18,7 +18,9 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>client</artifactId>
+    <!-- not `client`: vhp-libraries publishes the JDK 8 library as org.endeavourhealth.im:client, and a GitHub
+         Packages name can only be published from one repository of the organisation (422 otherwise) -->
+    <artifactId>vhp-im-client</artifactId>
     <packaging>jar</packaging>
 
     <properties>
@@ -29,7 +31,7 @@
     <dependencies>
         <dependency>
             <groupId>org.endeavourhealth.im</groupId>
-            <artifactId>models</artifactId>
+            <artifactId>vhp-im-models</artifactId>
         </dependency>
         <!-- ConfigManager: the api / api-internal / auth config rows -->
         <dependency>

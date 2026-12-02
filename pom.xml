@@ -9,8 +9,8 @@
         The module folders use the original repository's names, so the port lines up with
         Voror-Health/InformationModel when it is merged there:
 
-          models         models-<ver>.jar           the IM wire models (JSON request/response classes)
-          client         client-<ver>.jar           IMClient, the HTTP client the transforms use to call the api
+          models         vhp-im-models-<ver>.jar    the IM wire models (JSON request/response classes)
+          client         vhp-im-client-<ver>.jar    IMClient, the HTTP client the transforms use to call the api
           api            vhp-information-model.war  the IM API (original `api` + `common` modules)
           TRUDImport     TRUDImport.jar             org.endeavourhealth.informationmodel.TRUDImport  (no config DB)
           ConceptExport  ConceptExport.jar          org.endeavourhealth.im.ConceptExport              (app_id concept-export)
@@ -87,12 +87,12 @@
             <!-- the modules built here, at this build's version -->
             <dependency>
                 <groupId>org.endeavourhealth.im</groupId>
-                <artifactId>models</artifactId>
+                <artifactId>vhp-im-models</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.endeavourhealth.im</groupId>
-                <artifactId>client</artifactId>
+                <artifactId>vhp-im-client</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- Endeavour library versions (../endeavour/discovery-versions). Imported LAST so the BOMs above

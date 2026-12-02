@@ -106,7 +106,7 @@
         <!-- ../models (version from the parent; was the Endeavour library models 1.25-SNAPSHOT until 2026-11-26) -->
         <dependency>
             <groupId>org.endeavourhealth.im</groupId>
-            <artifactId>models</artifactId>
+            <artifactId>vhp-im-models</artifactId>
         </dependency>
         <dependency>
             <groupId>org.endeavourhealth.configmanager</groupId>
@@ -203,7 +203,7 @@
         <!-- IMClient (../client) against this webapp: IMClientTomcat11Test, IMClientMySql84IntegrationTest -->
         <dependency>
             <groupId>org.endeavourhealth.im</groupId>
-            <artifactId>client</artifactId>
+            <artifactId>vhp-im-client</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- deploys the real web.xml/context.xml on Tomcat 11 in Tomcat11SmokeTest -->

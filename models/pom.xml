@@ -18,7 +18,9 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>models</artifactId>
+    <!-- not `models`: vhp-libraries publishes the JDK 8 library as org.endeavourhealth.im:models, and a GitHub
+         Packages name can only be published from one repository of the organisation (422 otherwise) -->
+    <artifactId>vhp-im-models</artifactId>
     <packaging>jar</packaging>
 
     <dependencies>
